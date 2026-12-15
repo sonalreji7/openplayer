@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="pigBody" cx="35%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#9ef05f" />
+      <stop offset="65%" stop-color="#6fcf4f" />
+      <stop offset="100%" stop-color="#367a21" />
+    </radialGradient>
+  </defs>
+  <!-- Ears -->
+  <circle cx="28" cy="30" r="14" fill="#6fcf4f" stroke="#2f6b1f" stroke-width="4" />
+  <circle cx="28" cy="30" r="7" fill="#3b7f27" />
+  <circle cx="100" cy="30" r="14" fill="#6fcf4f" stroke="#2f6b1f" stroke-width="4" />
+  <circle cx="100" cy="30" r="7" fill="#3b7f27" />
+  <!-- Head -->
+  <circle cx="64" cy="66" r="52" fill="url(#pigBody)" stroke="#2f6b1f" stroke-width="5" />
+  <!-- Eyes -->
+  <circle cx="42" cy="58" r="12" fill="#fff" stroke="#2f6b1f" stroke-width="3" />
+  <circle cx="86" cy="58" r="12" fill="#fff" stroke="#2f6b1f" stroke-width="3" />
+  <circle cx="44" cy="58" r="4.5" fill="#1b1b1b" />
+  <circle cx="84" cy="58" r="4.5" fill="#1b1b1b" />
+  <!-- Snout -->
+  <ellipse cx="64" cy="72" rx="18" ry="14" fill="#9cf26d" stroke="#2f6b1f" stroke-width="3.5" />
+  <circle cx="57" cy="71" r="4.2" fill="#234d17" />
+  <circle cx="71" cy="71" r="4.2" fill="#234d17" />
+  <!-- Smile -->
+  <path d="M52 94 Q64 102 76 94" fill="none" stroke="#234d17" stroke-width="4" stroke-linecap="round" />
+</svg>

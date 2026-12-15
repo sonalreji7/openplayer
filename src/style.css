@@ -296,7 +296,323 @@ code {
   }
 }
 
-body { margin: 0; }
-#stage { position: relative; width: 100vw; height: 100vh; }
-#camera, #game { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-#camera { transform: scaleX(-1); }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #141821;
+  font-family: var(--sans);
+}
+
+#stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+#camera,
+#game {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#camera {
+  transform: scaleX(-1);
+}
+
+#game {
+  touch-action: none;
+}
+
+#hud-controls {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  z-index: 10;
+  display: flex;
+  gap: 8px;
+}
+
+#hud-controls button,
+#btn-retry-center,
+.modal-card button,
+.file-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(18, 22, 32, 0.78);
+  color: #ffffff;
+  font: 600 14px/1.2 var(--sans);
+  padding: 9px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.15s, transform 0.1s, border-color 0.15s;
+}
+
+#hud-controls button:hover,
+#btn-retry-center:hover,
+.modal-card button:hover,
+.file-btn:hover {
+  background: rgba(36, 44, 62, 0.92);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+#hud-controls button:active,
+#btn-retry-center:active {
+  transform: scale(0.97);
+}
+
+#btn-retry-center {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  z-index: 12;
+  font-size: 18px;
+  padding: 13px 26px;
+  background: #e63946;
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+#btn-retry-center:hover {
+  background: #f24b58;
+}
+
+#camera-status {
+  position: absolute;
+  left: 20px;
+  bottom: 16px;
+  z-index: 10;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #fde68a;
+  background: rgba(18, 22, 32, 0.78);
+  border: 1px solid rgba(253, 230, 138, 0.35);
+}
+
+.modal-backdrop[hidden],
+#btn-retry-center[hidden],
+#camera-status[hidden] {
+  display: none !important;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(8, 10, 16, 0.72);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-card {
+  width: min(640px, 100%);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: #1b1f2a;
+  color: #f3f4f6;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.modal-header,
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.modal-footer {
+  border-bottom: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #fff;
+}
+
+.icon-btn {
+  font-size: 22px !important;
+  line-height: 1 !important;
+  padding: 4px 10px !important;
+}
+
+.modal-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.custom-section {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.section-head h3 {
+  margin: 0;
+  font-size: 15px;
+  color: #fff;
+}
+
+.hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.sprite-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sprite-item {
+  position: relative;
+  width: 96px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 6px;
+  box-sizing: border-box;
+}
+
+.sprite-item img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.sprite-power-select {
+  width: 100%;
+  font-size: 11px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(20, 24, 34, 0.9);
+  color: #e5e7eb;
+}
+
+.sprite-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  background: #dc2626 !important;
+  color: #fff !important;
+  border: 1px solid rgba(255, 255, 255, 0.4) !important;
+}
+
+.sprite-remove:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.single-sprite-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.sprite-thumb {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  object-fit: contain;
+}
+
+.sprite-thumb.circle {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.sprite-thumb.banner {
+  width: 140px;
+  height: 54px;
+  border-radius: 8px;
+  padding: 4px;
+}
+
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.input-row.grow {
+  flex: 1;
+}
+
+.input-row input[type="url"] {
+  flex: 1;
+  min-width: 140px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.3);
+  color: #fff;
+  font-size: 13px;
+}
+
+.file-btn {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(59, 130, 246, 0.25) !important;
+  border-color: rgba(96, 165, 250, 0.5) !important;
+}
+
+.secondary-btn {
+  font-size: 12px !important;
+  padding: 6px 10px !important;
+}
+
+.primary-btn {
+  background: #2563eb !important;
+  border-color: #60a5fa !important;
+}
+
+.danger-btn {
+  background: rgba(220, 38, 38, 0.25) !important;
+  border-color: rgba(248, 113, 113, 0.5) !important;
+}

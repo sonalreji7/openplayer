@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="redBody" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#ff6b6b" />
+      <stop offset="65%" stop-color="#e63946" />
+      <stop offset="100%" stop-color="#9b1b26" />
+    </radialGradient>
+  </defs>
+  <!-- Crest -->
+  <path d="M58 14 C50 2, 68 4, 66 18 C74 6, 86 12, 74 22 Z" fill="#e63946" stroke="#6d121a" stroke-width="3" />
+  <!-- Body -->
+  <circle cx="64" cy="68" r="52" fill="url(#redBody)" stroke="#6d121a" stroke-width="5" />
+  <!-- Belly -->
+  <ellipse cx="64" cy="96" rx="34" ry="20" fill="#f7e3c6" />
+  <!-- Eyes -->
+  <circle cx="48" cy="58" r="11" fill="#fff" stroke="#222" stroke-width="3" />
+  <circle cx="80" cy="58" r="11" fill="#fff" stroke="#222" stroke-width="3" />
+  <circle cx="51" cy="59" r="4.5" fill="#111" />
+  <circle cx="77" cy="59" r="4.5" fill="#111" />
+  <!-- Eyebrows -->
+  <path d="M32 42 L58 51" stroke="#1b1b1b" stroke-width="7" stroke-linecap="round" />
+  <path d="M96 42 L70 51" stroke="#1b1b1b" stroke-width="7" stroke-linecap="round" />
+  <!-- Beak -->
+  <polygon points="52,70 76,70 64,86" fill="#ffb703" stroke="#9e6400" stroke-width="3" stroke-linejoin="round" />
+</svg>

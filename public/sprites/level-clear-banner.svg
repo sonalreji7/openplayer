@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220">
+  <defs>
+    <linearGradient id="bannerBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffd166" />
+      <stop offset="50%" stop-color="#f4a261" />
+      <stop offset="100%" stop-color="#e76f51" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000" flood-opacity="0.45" />
+    </filter>
+  </defs>
+  <!-- Ribbon tails -->
+  <polygon points="30,72 95,72 95,158 30,158 56,115" fill="#c84b31" stroke="#6b1d0d" stroke-width="5" />
+  <polygon points="610,72 545,72 545,158 610,158 584,115" fill="#c84b31" stroke="#6b1d0d" stroke-width="5" />
+  <!-- Main plaque -->
+  <rect x="76" y="48" width="488" height="128" rx="28" fill="url(#bannerBg)" stroke="#fff3c4" stroke-width="6" filter="url(#shadow)" />
+  <rect x="86" y="58" width="468" height="108" rx="22" fill="none" stroke="#8c2f1b" stroke-width="3" opacity="0.45" />
+  <!-- Stars -->
+  <polygon points="240,12 249,30 269,33 254,47 258,67 240,57 222,67 226,47 211,33 231,30" fill="#ffe066" stroke="#9e6400" stroke-width="3" />
+  <polygon points="320,2 331,24 355,28 337,45 342,69 320,57 298,69 303,45 285,28 309,24" fill="#fff07c" stroke="#9e6400" stroke-width="3" />
+  <polygon points="400,12 409,30 429,33 414,47 418,67 400,57 382,67 386,47 371,33 391,30" fill="#ffe066" stroke="#9e6400" stroke-width="3" />
+  <!-- Text -->
+  <text x="320" y="132" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="48" letter-spacing="2" fill="#ffffff" stroke="#5c1a0d" stroke-width="7" paint-order="stroke">
+    LEVEL CLEARED!
+  </text>
+</svg>

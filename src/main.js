@@ -3,31 +3,117 @@ import { startCamera } from "./core/camera.js";
 import { startLoop } from "./core/loop.js";
 import { initHands, updateHand, hand } from "./input/hands.js";
 import * as game from "./games/slingshot.js";
+import { initCustomizeUI } from "./ui/customize.js";
 
 const video = document.getElementById("camera");
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-function drawCursor() {
-  if (!hand.visible) return;
+const restartBtn = document.getElementById("btn-restart");
+const nextBtn = document.getElementById("btn-next");
+const retryCenterBtn = document.getElementById("btn-retry-center");
+const cameraStatusEl = document.getElementById("camera-status");
+
+// Pointer fallback for desktop/touch when no hand is detected in camera.
+const pointerHand = { x: 0, y: 0, visible: false, pinched: false };
+
+function clientToCanvas(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const cw = canvas.width;
+  const ch = canvas.height;
+  // Account for CSS object-fit: cover scaling
+  const scale = Math.max(rect.width / cw, rect.height / ch);
+  const renderedW = cw * scale;
+  const renderedH = ch * scale;
+  const offsetX = (rect.width - renderedW) / 2;
+  const offsetY = (rect.height - renderedH) / 2;
+  return {
+    x: (clientX - rect.left - offsetX) / scale,
+    y: (clientY - rect.top - offsetY) / scale,
+  };
+}
+
+function setupPointerFallback() {
+  canvas.addEventListener("pointerdown", (e) => {
+    // Allow clicking/tapping anywhere on the canvas to activate mid-flight power
+    if (game.activatePower()) return;
+    if (hand.visible) return;
+    const pt = clientToCanvas(e.clientX, e.clientY);
+    pointerHand.x = pt.x;
+    pointerHand.y = pt.y;
+    pointerHand.visible = true;
+    pointerHand.pinched = true;
+    canvas.setPointerCapture?.(e.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pointerHand.visible) return;
+    const pt = clientToCanvas(e.clientX, e.clientY);
+    pointerHand.x = pt.x;
+    pointerHand.y = pt.y;
+  });
+
+  const release = () => {
+    pointerHand.pinched = false;
+    pointerHand.visible = false;
+  };
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+}
+
+function drawCursor(activeInput) {
+  if (!activeInput.visible) return;
   ctx.beginPath();
-  ctx.arc(hand.x, hand.y, 12, 0, Math.PI * 2);
-  ctx.fillStyle = hand.pinched ? "red" : "lime";
+  ctx.arc(activeInput.x, activeInput.y, 12, 0, Math.PI * 2);
+  ctx.fillStyle = activeInput.pinched ? "red" : "lime";
   ctx.fill();
 }
 
 async function main() {
-  await startCamera(video, canvas);
-  await initHands();
+  try {
+    await startCamera(video, canvas);
+    await initHands();
+  } catch (err) {
+    console.warn("Camera/hand tracking unavailable, falling back to mouse/touch:", err);
+    canvas.width = 1280;
+    canvas.height = 720;
+    cameraStatusEl.textContent = "Camera unavailable — mouse/touch drag enabled";
+    cameraStatusEl.hidden = false;
+  }
+
+  setupPointerFallback();
+
+  game.onStateChange((info) => {
+    retryCenterBtn.hidden = info.state !== "failed";
+  });
+
+  restartBtn.addEventListener("click", () => game.restartLevel());
+  nextBtn.addEventListener("click", () => game.nextLevel());
+  retryCenterBtn.addEventListener("click", () => game.restartLevel());
+
+  window.addEventListener("keydown", (e) => {
+    if (document.activeElement?.tagName === "INPUT" || document.activeElement?.tagName === "SELECT") return;
+    if (e.key === "r" || e.key === "R") {
+      game.restartLevel();
+    } else if (e.code === "Space") {
+      if (game.activatePower()) e.preventDefault();
+    }
+  });
+
+  initCustomizeUI({
+    onModalToggle: (open) => game.setPaused(open),
+  });
+
   game.start(canvas);
 
   startLoop((dt) => {
     updateHand(video, canvas);
-    game.update(dt, hand);
+    const activeInput = hand.visible ? hand : pointerHand;
+    game.update(dt, activeInput);
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     game.draw(ctx);
-    drawCursor();
+    if (hand.visible) drawCursor(hand);
   });
 }
 
