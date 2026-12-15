@@ -4,11 +4,13 @@ import { startLoop } from "./core/loop.js";
 import { initHands, updateHand, hand } from "./input/hands.js";
 import * as game from "./games/slingshot.js";
 import { initCustomizeUI } from "./ui/customize.js";
+import * as sfx from "./audio/sfx.js";
 
 const video = document.getElementById("camera");
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
+const muteBtn = document.getElementById("btn-mute");
 const restartBtn = document.getElementById("btn-restart");
 const nextBtn = document.getElementById("btn-next");
 const retryCenterBtn = document.getElementById("btn-retry-center");
@@ -90,19 +92,46 @@ async function main() {
 
   setupPointerFallback();
 
+  const unlockOnce = () => sfx.unlockAudio();
+  window.addEventListener("pointerdown", unlockOnce, { once: true });
+  window.addEventListener("keydown", unlockOnce, { once: true });
+
+  const syncMuteButton = () => {
+    muteBtn.textContent = sfx.isMuted() ? "Sound: Off" : "Sound: On";
+  };
+  syncMuteButton();
+  muteBtn.addEventListener("click", () => {
+    sfx.toggleMute();
+    syncMuteButton();
+    if (!sfx.isMuted()) sfx.playClick();
+  });
+
   let currentState = "idle";
   game.onStateChange((info) => {
     currentState = info.state;
     retryCenterBtn.hidden = info.state !== "failed";
   });
 
-  restartBtn.addEventListener("click", () => game.restartLevel());
-  nextBtn.addEventListener("click", () => game.nextLevel());
-  retryCenterBtn.addEventListener("click", () => game.startOver());
+  restartBtn.addEventListener("click", () => {
+    sfx.playClick();
+    game.restartLevel();
+  });
+  nextBtn.addEventListener("click", () => {
+    sfx.playClick();
+    game.nextLevel();
+  });
+  retryCenterBtn.addEventListener("click", () => {
+    sfx.playClick();
+    game.startOver();
+  });
 
   window.addEventListener("keydown", (e) => {
     if (document.activeElement?.tagName === "INPUT" || document.activeElement?.tagName === "SELECT") return;
-    if (e.key === "r" || e.key === "R") {
+    if (e.key === "m" || e.key === "M") {
+      sfx.toggleMute();
+      syncMuteButton();
+      if (!sfx.isMuted()) sfx.playClick();
+    } else if (e.key === "r" || e.key === "R") {
       if (currentState === "failed") {
         game.startOver();
       } else {

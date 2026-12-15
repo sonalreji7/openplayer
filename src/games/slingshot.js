@@ -9,6 +9,7 @@ import {
   getBannerSprite,
   onSpritesChange,
 } from "./assets.js";
+import * as sfx from "../audio/sfx.js";
 
 const { Engine, Bodies, Body, Composite, Events, Vector } = Matter;
 
@@ -103,6 +104,7 @@ let powerUsed = false;
 let prevPinched = false;
 let sawOpenInFlight = false;
 let palmHoldTimer = 0;
+let lastStretchDist = 0;
 
 let anchor;
 let groundY;
@@ -304,6 +306,7 @@ function buildLevel(index, { resetScoreToLevelStart = false } = {}) {
 }
 
 function triggerBlast(cx, cy, radius, force, damage, sourceBody = null, ringColor = "#ff7b00") {
+  sfx.playExplosion();
   explosions.push({
     x: cx,
     y: cy,
@@ -381,6 +384,7 @@ function handleTargetHit(target, other, speed) {
       if (target.hp <= 0) {
         queueRemoval(target);
       } else {
+        sfx.playTargetHit();
         addScore(dmg * 25, target.position.x, target.position.y, "#a7f3d0");
       }
     }
@@ -398,6 +402,7 @@ function handleTargetHit(target, other, speed) {
       if (target.hp <= 0) {
         queueRemoval(target);
       } else {
+        sfx.playTargetHit();
         addScore(dmg * 25, target.position.x, target.position.y, "#a7f3d0");
       }
     }
@@ -411,6 +416,7 @@ function handleTargetHit(target, other, speed) {
       if (target.hp <= 0) {
         queueRemoval(target);
       } else {
+        sfx.playTargetHit();
         addScore(dmg * 20, target.position.x, target.position.y, "#a7f3d0");
       }
     }
@@ -454,6 +460,7 @@ function handleBlockHit(block, other, speed) {
     if (block.hp <= 0) {
       queueRemoval(block);
     } else if (dmg >= 0.8) {
+      sfx.playImpact(block.blockType, Math.min(1, dmg / 8), false);
       addScore(Math.min(90, Math.max(20, dmg * 10)), block.position.x, block.position.y, "#fde68a");
     }
   }
@@ -471,6 +478,14 @@ function onCollision(event) {
 
     if (a.label === "block") handleBlockHit(a, b, speed);
     if (b.label === "block") handleBlockHit(b, a, speed);
+
+    if (
+      speed >= 2.2 &&
+      ((a.label === "ball" && b.label === "ground") ||
+        (b.label === "ball" && a.label === "ground"))
+    ) {
+      sfx.playImpact("ball", Math.min(1, speed / 12), false);
+    }
   }
 }
 
@@ -526,12 +541,15 @@ function launchVelocity() {
 }
 
 function launch() {
+  const pull = dist(ball.position.x, ball.position.y, anchor.x, anchor.y);
   Body.setStatic(ball, false);
   Body.setVelocity(ball, launchVelocity());
   state = "flying";
   flightTime = 0;
   powerUsed = false;
   sawOpenInFlight = false;
+  lastStretchDist = 0;
+  sfx.playLaunch(Math.min(1, pull / CONFIG.maxPull));
   notifyState();
 }
 
@@ -542,6 +560,7 @@ export function activatePower() {
   if (powerType === "none") return false;
 
   powerUsed = true;
+  sfx.playPower(powerType);
 
   if (powerType === "split") {
     // Blue bird power: split into 3 lighter pellets mid-flight!
@@ -695,14 +714,23 @@ export function update(dt, hand) {
   if (state === "idle" && ball) {
     const nearBall =
       dist(hand.x, hand.y, ball.position.x, ball.position.y) < CONFIG.grabRadius;
-    if (handInCanvas && hand.pinched && nearBall) state = "aiming";
+    if (handInCanvas && hand.pinched && nearBall) {
+      state = "aiming";
+      lastStretchDist = 0;
+    }
   } else if (state === "aiming" && ball) {
     if (!hand.visible) {
       Body.setPosition(ball, { x: anchor.x, y: anchor.y });
       state = "idle";
+      lastStretchDist = 0;
     } else if (hand.pinched) {
       const p = clampToCircle(anchor.x, anchor.y, hand.x, hand.y, CONFIG.maxPull);
       Body.setPosition(ball, p);
+      const pull = dist(p.x, p.y, anchor.x, anchor.y);
+      if (Math.abs(pull - lastStretchDist) >= 26) {
+        lastStretchDist = pull;
+        sfx.playStretch(pull / CONFIG.maxPull);
+      }
     } else {
       const pull = dist(ball.position.x, ball.position.y, anchor.x, anchor.y);
       if (pull < CONFIG.minPull) {
@@ -745,6 +773,7 @@ export function update(dt, hand) {
       palmHoldTimer += dt;
       if (palmHoldTimer >= CONFIG.palmRetryHold) {
         prevPinched = Boolean(handInCanvas && hand.pinched);
+        sfx.playPalmStartOver();
         startOver();
         return;
       }
@@ -780,11 +809,13 @@ export function update(dt, hand) {
     for (const body of toRemove) {
       if (body.label === "target") {
         spawnParticles(body.position.x, body.position.y, "#8ce96c", 12, 1.1);
+        sfx.playTargetPop();
         addScore(CONFIG.targetScore, body.position.x, body.position.y, "#74f97a");
       } else if (body.label === "block") {
         const mat = BLOCK_MATERIALS[body.blockType] || BLOCK_MATERIALS.wood;
         if (body.blockType !== "tnt") {
           spawnParticles(body.position.x, body.position.y, mat.fill, 10, 1.0);
+          sfx.playImpact(body.blockType, 1, true);
         }
         addScore(mat.destroyScore, body.position.x, body.position.y, "#ffd166");
       }
@@ -830,6 +861,7 @@ export function update(dt, hand) {
       unusedBonusAwarded = ballQueue.length * CONFIG.unusedBallBonus;
       score += unusedBonusAwarded;
     }
+    sfx.playLevelClear();
     notifyState();
   }
 
@@ -843,6 +875,7 @@ export function update(dt, hand) {
     if (lastBallTimer <= 0 && explosions.length === 0) {
       state = "failed";
       palmHoldTimer = 0;
+      sfx.playLevelFail();
       notifyState();
     }
   }
