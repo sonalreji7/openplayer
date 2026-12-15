@@ -76,10 +76,10 @@ const CONFIG = {
   ballDensity: 0.004,
   maxFlightTime: 5.5,
   stopSpeed: 0.35,
-  previewSteps: 10,
+  previewSteps: 30,
   previewEvery: 3,
   defaultBalls: 3,
-  targetHp: 8,
+  targetHp: 10,
   targetScore: 1000,
   unusedBallBonus: 1000,
   targetBallDamping: 1.8,
@@ -91,6 +91,7 @@ const CONFIG = {
   clearDelay: 3.0,
   settleSteps: 120,
   lastBallSettleDelay: 1.8,
+  palmRetryHold: 0.85,
 };
 
 let engine;
@@ -100,6 +101,8 @@ let activeBallMeta = null;
 let ballQueue = [];
 let powerUsed = false;
 let prevPinched = false;
+let sawOpenInFlight = false;
+let palmHoldTimer = 0;
 
 let anchor;
 let groundY;
@@ -231,6 +234,7 @@ function buildLevel(index, { resetScoreToLevelStart = false } = {}) {
   scorePopups = [];
   clearTimer = 0;
   lastBallTimer = 0;
+  palmHoldTimer = 0;
   unusedBonusAwarded = 0;
   activeBallMeta = null;
 
@@ -334,14 +338,14 @@ function triggerBlast(cx, cy, radius, force, damage, sourceBody = null, ringColo
     }
 
     if (b.label === "target") {
-      if (d < radius * 0.78) {
+      if (d < radius * 0.45) {
         queueRemoval(b);
       } else {
-        b.hp -= falloff * 10;
+        b.hp -= falloff * 22;
         if (b.hp <= 0) {
           queueRemoval(b);
         } else {
-          addScore(falloff * 120, b.position.x, b.position.y, "#a7f3d0");
+          addScore(falloff * 140, b.position.x, b.position.y, "#a7f3d0");
         }
       }
     } else if (b.label === "block") {
@@ -372,7 +376,13 @@ function triggerBlast(cx, cy, radius, force, damage, sourceBody = null, ringColo
 function handleTargetHit(target, other, speed) {
   if (other.label === "ball") {
     if (speed >= CONFIG.targetBallDamping) {
-      queueRemoval(target);
+      const dmg = Math.max(7, (speed - CONFIG.targetBallDamping + 1.4) * 4.5);
+      target.hp -= dmg;
+      if (target.hp <= 0) {
+        queueRemoval(target);
+      } else {
+        addScore(dmg * 25, target.position.x, target.position.y, "#a7f3d0");
+      }
     }
     return;
   }
@@ -396,7 +406,7 @@ function handleTargetHit(target, other, speed) {
 
   if (other.label === "ground") {
     if (speed >= CONFIG.targetGroundDamping) {
-      const dmg = (speed - CONFIG.targetGroundDamping + 0.8) * 5;
+      const dmg = (speed - CONFIG.targetGroundDamping + 0.8) * 6;
       target.hp -= dmg;
       if (target.hp <= 0) {
         queueRemoval(target);
@@ -428,9 +438,9 @@ function handleBlockHit(block, other, speed) {
   let bonusMult = 1;
   if (other.label === "ball") {
     bonusMult = 2.5;
-    if (other.powerType === "split" && block.blockType === "glass") bonusMult = 4.2;
-    if (other.powerType === "boost" && block.blockType === "wood") bonusMult = 3.8;
-    if (other.powerType === "shockwave" && block.blockType === "stone") bonusMult = 3.4;
+    if (other.powerType === "split" && block.blockType === "glass") bonusMult = 3.0;
+    if (other.powerType === "boost" && block.blockType === "wood") bonusMult = 2.8;
+    if (other.powerType === "shockwave" && block.blockType === "stone") bonusMult = 2.6;
   } else if (other.label === "ground") {
     bonusMult = 1.1;
   } else {
@@ -482,6 +492,7 @@ function createBallBody(x, y, radius, powerType) {
 function loadNextBall() {
   clearActiveBalls();
   powerUsed = false;
+  sawOpenInFlight = false;
 
   if (ballQueue.length === 0) {
     activeBallMeta = null;
@@ -520,6 +531,7 @@ function launch() {
   state = "flying";
   flightTime = 0;
   powerUsed = false;
+  sawOpenInFlight = false;
   notifyState();
 }
 
@@ -532,20 +544,20 @@ export function activatePower() {
   powerUsed = true;
 
   if (powerType === "split") {
-    // Blue bird power: split into 3 balls mid-flight!
+    // Blue bird power: split into 3 lighter pellets mid-flight!
     const vx = primary.velocity.x;
     const vy = primary.velocity.y;
-    const speed = Math.max(6, Math.hypot(vx, vy) * 1.05);
+    const speed = Math.max(5, Math.hypot(vx, vy) * 0.9);
     const baseAngle = Math.atan2(vy, vx);
-    const smallR = Math.round(CONFIG.ballRadius * 0.86);
+    const smallR = Math.round(CONFIG.ballRadius * 0.72);
 
-    spawnParticles(primary.position.x, primary.position.y, "#7cd4ff", 16, 1.3);
+    spawnParticles(primary.position.x, primary.position.y, "#7cd4ff", 12, 1.1);
     spawnBannerPopup("SPLIT x3!", primary.position.x, primary.position.y, "#7cd4ff");
 
-    for (const offsetAngle of [-0.22, 0.22]) {
+    for (const offsetAngle of [-0.26, 0.26]) {
       const ang = baseAngle + offsetAngle;
-      const perpX = -Math.sin(ang) * (offsetAngle > 0 ? 16 : -16);
-      const perpY = Math.cos(ang) * (offsetAngle > 0 ? 16 : -16);
+      const perpX = -Math.sin(ang) * (offsetAngle > 0 ? 14 : -14);
+      const perpY = Math.cos(ang) * (offsetAngle > 0 ? 14 : -14);
       const clone = createBallBody(
         primary.position.x + perpX,
         primary.position.y + perpY,
@@ -563,24 +575,24 @@ export function activatePower() {
   }
 
   if (powerType === "boost") {
-    // Yellow bird power: turbo dash forward along flight path!
+    // Yellow bird power: modest speed surge along flight path!
     const vx = primary.velocity.x;
     const vy = primary.velocity.y;
     const len = Math.hypot(vx, vy) || 1;
-    const boostedSpeed = Math.min(36, Math.max(18, len * 2.15));
+    const boostedSpeed = Math.min(24, Math.max(13, len * 1.55));
     Body.setVelocity(primary, {
       x: (vx / len) * boostedSpeed,
       y: (vy / len) * boostedSpeed,
     });
-    spawnParticles(primary.position.x, primary.position.y, "#fff07c", 18, 1.6);
+    spawnParticles(primary.position.x, primary.position.y, "#fff07c", 12, 1.3);
     spawnBannerPopup("TURBO!", primary.position.x, primary.position.y, "#fff07c");
     return true;
   }
 
   if (powerType === "bomb") {
-    // Black/Bomb bird power: explosive blast!
+    // Black/Bomb bird power: compact explosive blast!
     spawnBannerPopup("BOOM!", primary.position.x, primary.position.y, "#ff9f1c");
-    triggerBlast(primary.position.x, primary.position.y, 240, 22, 48, primary, "#ff5400");
+    triggerBlast(primary.position.x, primary.position.y, 145, 12, 24, primary, "#ff5400");
     Composite.remove(engine.world, primary);
     activeBalls = activeBalls.filter((b) => b !== primary);
     ball = activeBalls[0] || null;
@@ -591,12 +603,12 @@ export function activatePower() {
   }
 
   if (powerType === "shockwave") {
-    // Red bird power: sonic shockwave push!
+    // Red bird power: light sonic nudge!
     spawnBannerPopup("SHOCKWAVE!", primary.position.x, primary.position.y, "#ff6b6b");
-    triggerBlast(primary.position.x, primary.position.y, 175, 14, 16, primary, "#ff6b6b");
+    triggerBlast(primary.position.x, primary.position.y, 115, 8, 9, primary, "#ff6b6b");
     Body.setVelocity(primary, {
-      x: primary.velocity.x * 1.2,
-      y: primary.velocity.y * 1.1,
+      x: primary.velocity.x * 1.08,
+      y: primary.velocity.y * 1.04,
     });
     return true;
   }
@@ -612,6 +624,13 @@ export function setPaused(isPaused) {
 
 export function restartLevel() {
   buildLevel(levelIndex, { resetScoreToLevelStart: true });
+}
+
+export function startOver() {
+  levelIndex = 0;
+  score = 0;
+  levelStartScore = 0;
+  buildLevel(0);
 }
 
 export function nextLevel() {
@@ -663,13 +682,20 @@ export function update(dt, hand) {
     return;
   }
 
-  const pinchJustPressed = hand.visible && hand.pinched && !prevPinched;
+  const handInCanvas =
+    hand.visible &&
+    hand.inBounds !== false &&
+    hand.x >= 20 &&
+    hand.x <= W - 20 &&
+    hand.y >= 20 &&
+    hand.y <= H - 20;
+  const pinchJustPressed = handInCanvas && hand.pinched && !prevPinched;
 
   // --- slingshot & mid-flight power input ---
   if (state === "idle" && ball) {
     const nearBall =
       dist(hand.x, hand.y, ball.position.x, ball.position.y) < CONFIG.grabRadius;
-    if (hand.visible && hand.pinched && nearBall) state = "aiming";
+    if (handInCanvas && hand.pinched && nearBall) state = "aiming";
   } else if (state === "aiming" && ball) {
     if (!hand.visible) {
       Body.setPosition(ball, { x: anchor.x, y: anchor.y });
@@ -689,8 +715,14 @@ export function update(dt, hand) {
   } else if (state === "flying") {
     flightTime += dt;
 
-    // Trigger sprite power on mid-flight pinch after launch
-    if (pinchJustPressed && flightTime > 0.12 && !powerUsed) {
+    // Require seeing an open hand inside the canvas after launch so
+    // leaving/re-entering the frame never auto-triggers a power.
+    if (handInCanvas && !hand.pinched) {
+      sawOpenInFlight = true;
+    }
+
+    // Trigger sprite power on deliberate mid-flight pinch inside canvas
+    if (sawOpenInFlight && pinchJustPressed && flightTime > 0.15 && !powerUsed) {
       activatePower();
     }
 
@@ -708,9 +740,20 @@ export function update(dt, hand) {
     if (activeBalls.length === 0 || !anyMoving || flightTime > CONFIG.maxFlightTime) {
       loadNextBall();
     }
+  } else if (state === "failed") {
+    if (handInCanvas && hand.openPalm) {
+      palmHoldTimer += dt;
+      if (palmHoldTimer >= CONFIG.palmRetryHold) {
+        prevPinched = Boolean(handInCanvas && hand.pinched);
+        startOver();
+        return;
+      }
+    } else {
+      palmHoldTimer = Math.max(0, palmHoldTimer - dt * 2);
+    }
   }
 
-  prevPinched = Boolean(hand.visible && hand.pinched);
+  prevPinched = Boolean(handInCanvas && hand.pinched);
 
   // --- physics ---
   Engine.update(engine, 1000 / 60);
@@ -799,6 +842,7 @@ export function update(dt, hand) {
     lastBallTimer -= dt;
     if (lastBallTimer <= 0 && explosions.length === 0) {
       state = "failed";
+      palmHoldTimer = 0;
       notifyState();
     }
   }
@@ -951,6 +995,18 @@ function drawTarget(ctx, b) {
       c.fill();
     }
   });
+
+  if (b.hp < b.maxHp) {
+    const barW = r * 1.8;
+    const barH = 5;
+    const bx = b.position.x - barW / 2;
+    const by = b.position.y - r - 11;
+    const ratio = Math.max(0, b.hp / b.maxHp);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+    ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+    ctx.fillStyle = ratio > 0.45 ? "#4ade80" : "#f87171";
+    ctx.fillRect(bx, by, barW * ratio, barH);
+  }
 }
 
 function drawBallQueue(ctx) {
@@ -1139,6 +1195,27 @@ export function draw(ctx) {
   } else if (state === "failed") {
     drawText(ctx, "Out of Balls!", W / 2, H * 0.34, 52, "center");
     drawText(ctx, `Score: ${score}`, W / 2, H * 0.34 + 42, 28, "center", "#ffe066");
+    drawText(
+      ctx,
+      "Show Open Palm (or Click / Press R) to Start Over",
+      W / 2,
+      H * 0.62,
+      20,
+      "center",
+      "#a7f3d0"
+    );
+
+    if (palmHoldTimer > 0.02) {
+      const ratio = Math.min(1, palmHoldTimer / CONFIG.palmRetryHold);
+      const barW = 260;
+      const barH = 12;
+      const bx = W / 2 - barW / 2;
+      const by = H * 0.62 + 20;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+      ctx.fillRect(bx - 2, by - 2, barW + 4, barH + 4);
+      ctx.fillStyle = "#4ade80";
+      ctx.fillRect(bx, by, barW * ratio, barH);
+    }
   }
 }
 

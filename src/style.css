@@ -359,15 +359,14 @@ body {
   border-color: rgba(255, 255, 255, 0.45);
 }
 
-#hud-controls button:active,
-#btn-retry-center:active {
+#hud-controls button:active {
   transform: scale(0.97);
 }
 
 #btn-retry-center {
   position: absolute;
   left: 50%;
-  top: 48%;
+  top: 52%;
   transform: translate(-50%, -50%);
   z-index: 12;
   font-size: 18px;
@@ -375,6 +374,10 @@ body {
   background: #e63946;
   border-color: rgba(255, 255, 255, 0.5);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+#btn-retry-center:active {
+  transform: translate(-50%, -50%) scale(0.97);
 }
 
 #btn-retry-center:hover {

@@ -15,7 +15,7 @@ const retryCenterBtn = document.getElementById("btn-retry-center");
 const cameraStatusEl = document.getElementById("camera-status");
 
 // Pointer fallback for desktop/touch when no hand is detected in camera.
-const pointerHand = { x: 0, y: 0, visible: false, pinched: false };
+const pointerHand = { x: 0, y: 0, visible: false, inBounds: true, pinched: false, openPalm: false };
 
 function clientToCanvas(clientX, clientY) {
   const rect = canvas.getBoundingClientRect();
@@ -62,11 +62,18 @@ function setupPointerFallback() {
 }
 
 function drawCursor(activeInput) {
-  if (!activeInput.visible) return;
+  if (!activeInput.visible || activeInput.inBounds === false) return;
   ctx.beginPath();
   ctx.arc(activeInput.x, activeInput.y, 12, 0, Math.PI * 2);
   ctx.fillStyle = activeInput.pinched ? "red" : "lime";
   ctx.fill();
+  if (activeInput.openPalm) {
+    ctx.beginPath();
+    ctx.arc(activeInput.x, activeInput.y, 18, 0, Math.PI * 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#4ade80";
+    ctx.stroke();
+  }
 }
 
 async function main() {
@@ -83,18 +90,24 @@ async function main() {
 
   setupPointerFallback();
 
+  let currentState = "idle";
   game.onStateChange((info) => {
+    currentState = info.state;
     retryCenterBtn.hidden = info.state !== "failed";
   });
 
   restartBtn.addEventListener("click", () => game.restartLevel());
   nextBtn.addEventListener("click", () => game.nextLevel());
-  retryCenterBtn.addEventListener("click", () => game.restartLevel());
+  retryCenterBtn.addEventListener("click", () => game.startOver());
 
   window.addEventListener("keydown", (e) => {
     if (document.activeElement?.tagName === "INPUT" || document.activeElement?.tagName === "SELECT") return;
     if (e.key === "r" || e.key === "R") {
-      game.restartLevel();
+      if (currentState === "failed") {
+        game.startOver();
+      } else {
+        game.restartLevel();
+      }
     } else if (e.code === "Space") {
       if (game.activatePower()) e.preventDefault();
     }
