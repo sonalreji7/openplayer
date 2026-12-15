@@ -24,7 +24,11 @@ function loop() {
   if (hand.visible) {
     ctx.beginPath();
     ctx.arc(hand.x, hand.y, 15, 0, Math.PI * 2);
-    ctx.fillStyle = "lime";
+    if (hand.pinched) {
+      ctx.fillStyle = "red";
+    } else {
+      ctx.fillStyle = "lime";
+    }
     ctx.fill();
   }
   requestAnimationFrame(loop);
