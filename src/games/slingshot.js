@@ -1,5 +1,6 @@
 import Matter from "matter-js";
 import { dist, clampToCircle } from "../utils/math.js";
+import { WORLD_W, WORLD_H } from "../core/viewport.js";
 import { levels } from "./levels.js";
 import {
   BALL_POWERS,
@@ -112,7 +113,10 @@ let H;
 let state; // "idle" | "aiming" | "flying" | "settling" | "cleared" | "failed"
 let flightTime = 0;
 let lastBallTimer = 0;
+let physicsAccumulator = 0;
 let paused = false;
+const FIXED_DT = 1 / 60;
+const MAX_PHYSICS_STEPS = 6;
 
 let levelIndex = 0;
 let score = 0;
@@ -236,6 +240,7 @@ function buildLevel(index, { resetScoreToLevelStart = false } = {}) {
   clearTimer = 0;
   lastBallTimer = 0;
   palmHoldTimer = 0;
+  physicsAccumulator = 0;
   unusedBonusAwarded = 0;
   activeBallMeta = null;
 
@@ -648,9 +653,9 @@ export function onStateChange(fn) {
   notifyState();
 }
 
-export function start(canvas) {
-  W = canvas.width;
-  H = canvas.height;
+export function start() {
+  W = WORLD_W;
+  H = WORLD_H;
   anchor = { x: W * CONFIG.anchorX, y: H * CONFIG.anchorY };
   groundY = anchor.y + 120;
 
@@ -770,52 +775,62 @@ export function update(dt, hand, retryBox = null) {
 
   prevPinched = Boolean(handInCanvas && hand.pinched);
 
-  // --- physics ---
-  Engine.update(engine, 1000 / 60);
+  // --- physics (fixed 60Hz accumulator so speed matches real time on 15fps..120fps devices) ---
+  physicsAccumulator += dt;
+  let steps = 0;
+  while (physicsAccumulator >= FIXED_DT && steps < MAX_PHYSICS_STEPS) {
+    Engine.update(engine, 1000 / 60);
+    physicsAccumulator -= FIXED_DT;
+    steps++;
 
-  // Process triggered TNT / Blast chain reactions safely outside collision callback
-  while (explosionQueue.length > 0) {
-    const ex = explosionQueue.shift();
-    if (ex.body) queueRemoval(ex.body);
-    triggerBlast(ex.x, ex.y, ex.radius, ex.force, ex.damage, ex.body, ex.color);
-  }
-
-  // Targets knocked far off screen also count as destroyed.
-  for (const b of levelBodies) {
-    if (
-      b.label === "target" &&
-      (b.position.x > W + 300 || b.position.x < -300 || b.position.y > H + 300)
-    ) {
-      queueRemoval(b);
+    // Process triggered TNT / Blast chain reactions safely outside collision callback
+    while (explosionQueue.length > 0) {
+      const ex = explosionQueue.shift();
+      if (ex.body) queueRemoval(ex.body);
+      triggerBlast(ex.x, ex.y, ex.radius, ex.force, ex.damage, ex.body, ex.color);
     }
-  }
 
-  // Remove destroyed targets & blocks (with shatter particles & scores)
-  if (toRemove.length) {
-    for (const body of toRemove) {
-      if (body.label === "target") {
-        spawnParticles(body.position.x, body.position.y, "#8ce96c", 12, 1.1);
-        addScore(CONFIG.targetScore, body.position.x, body.position.y, "#74f97a");
-      } else if (body.label === "block") {
-        const mat = BLOCK_MATERIALS[body.blockType] || BLOCK_MATERIALS.wood;
-        if (body.blockType !== "tnt") {
-          spawnParticles(body.position.x, body.position.y, mat.fill, 10, 1.0);
-        }
-        addScore(mat.destroyScore, body.position.x, body.position.y, "#ffd166");
+    // Targets knocked far off screen also count as destroyed.
+    for (const b of levelBodies) {
+      if (
+        b.label === "target" &&
+        (b.position.x > W + 300 || b.position.x < -300 || b.position.y > H + 300)
+      ) {
+        queueRemoval(b);
       }
-      Composite.remove(engine.world, body);
-      levelBodies = levelBodies.filter((b) => b !== body);
     }
-    toRemove = [];
-    notifyState();
+
+    // Remove destroyed targets & blocks (with shatter particles & scores)
+    if (toRemove.length) {
+      for (const body of toRemove) {
+        if (body.label === "target") {
+          spawnParticles(body.position.x, body.position.y, "#8ce96c", 12, 1.1);
+          addScore(CONFIG.targetScore, body.position.x, body.position.y, "#74f97a");
+        } else if (body.label === "block") {
+          const mat = BLOCK_MATERIALS[body.blockType] || BLOCK_MATERIALS.wood;
+          if (body.blockType !== "tnt") {
+            spawnParticles(body.position.x, body.position.y, mat.fill, 10, 1.0);
+          }
+          addScore(mat.destroyScore, body.position.x, body.position.y, "#ffd166");
+        }
+        Composite.remove(engine.world, body);
+        levelBodies = levelBodies.filter((b) => b !== body);
+      }
+      toRemove = [];
+      notifyState();
+    }
+  }
+  if (steps >= MAX_PHYSICS_STEPS) {
+    physicsAccumulator = 0;
   }
 
-  // Update visual effects
+  // Update visual effects (time-scaled so particles match physics speed)
+  const frameScale = dt * 60;
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vy += 0.15;
+    p.x += p.vx * frameScale;
+    p.y += p.vy * frameScale;
+    p.vy += 0.15 * frameScale;
     p.life -= dt;
     if (p.life <= 0) particles.splice(i, 1);
   }
@@ -1085,15 +1100,20 @@ function drawBanner(ctx) {
   ctx.restore();
 }
 
-export function draw(ctx) {
+export function draw(ctx, visibleBounds = null) {
   const leftTip = { x: anchor.x - 25, y: anchor.y - 20 };
   const rightTip = { x: anchor.x + 25, y: anchor.y - 20 };
 
+  // Extend ground to cover ultra-wide landscape or portrait screens seamlessly.
+  const gLeft = Math.min(0, (visibleBounds?.left ?? 0) - 80);
+  const gRight = Math.max(W, (visibleBounds?.right ?? W) + 80);
+  const gBottom = Math.max(H, (visibleBounds?.bottom ?? H) + 80);
+
   // Ground
   ctx.fillStyle = "rgba(60, 40, 20, 0.65)";
-  ctx.fillRect(0, groundY, W, H - groundY);
+  ctx.fillRect(gLeft, groundY, gRight - gLeft, gBottom - groundY);
   ctx.fillStyle = "rgba(95, 145, 65, 0.55)";
-  ctx.fillRect(0, groundY, W, 8);
+  ctx.fillRect(gLeft, groundY, gRight - gLeft, 8);
 
   // Blocks and targets
   for (const b of levelBodies) {

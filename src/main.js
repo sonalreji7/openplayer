@@ -1,11 +1,19 @@
 import "./style.css";
 import { startCamera } from "./core/camera.js";
 import { startLoop } from "./core/loop.js";
+import {
+  updateViewport,
+  clearViewport,
+  applyWorldTransform,
+  clientToWorld,
+  getVisibleWorldBounds,
+} from "./core/viewport.js";
 import { initHands, updateHand, hand } from "./input/hands.js";
 import * as game from "./games/slingshot.js";
 import { initCustomizeUI } from "./ui/customize.js";
 import * as sfx from "./audio/sfx.js";
 
+const stage = document.getElementById("stage");
 const video = document.getElementById("camera");
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -19,20 +27,12 @@ const cameraStatusEl = document.getElementById("camera-status");
 // Pointer fallback for desktop/touch when no hand is detected in camera.
 const pointerHand = { x: 0, y: 0, visible: false, inBounds: true, pinched: false, openPalm: false };
 
+function syncViewport() {
+  updateViewport(stage, canvas);
+}
+
 function clientToCanvas(clientX, clientY) {
-  const rect = canvas.getBoundingClientRect();
-  const cw = canvas.width;
-  const ch = canvas.height;
-  // Account for CSS object-fit: cover scaling
-  const scale = Math.max(rect.width / cw, rect.height / ch);
-  const renderedW = cw * scale;
-  const renderedH = ch * scale;
-  const offsetX = (rect.width - renderedW) / 2;
-  const offsetY = (rect.height - renderedH) / 2;
-  return {
-    x: (clientX - rect.left - offsetX) / scale,
-    y: (clientY - rect.top - offsetY) / scale,
-  };
+  return clientToWorld(clientX, clientY, canvas.getBoundingClientRect());
 }
 
 function setupPointerFallback() {
@@ -79,13 +79,15 @@ function drawCursor(activeInput) {
 }
 
 async function main() {
+  syncViewport();
+  window.addEventListener("resize", syncViewport);
+  window.addEventListener("orientationchange", () => setTimeout(syncViewport, 120));
+
   try {
-    await startCamera(video, canvas);
+    await startCamera(video);
     await initHands();
   } catch (err) {
     console.warn("Camera/hand tracking unavailable, falling back to mouse/touch:", err);
-    canvas.width = 1280;
-    canvas.height = 720;
     cameraStatusEl.textContent = "Camera unavailable — mouse/touch drag enabled";
     cameraStatusEl.hidden = false;
   }
@@ -166,16 +168,17 @@ async function main() {
     };
   }
 
-  game.start(canvas);
+  game.start();
 
   startLoop((dt) => {
     const retryBox = getRetryBoxInCanvas();
-    updateHand(video, canvas, retryBox);
+    updateHand(video, retryBox);
     const activeInput = hand.visible ? hand : pointerHand;
     game.update(dt, activeInput, retryBox);
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    game.draw(ctx);
+    clearViewport(ctx, canvas);
+    applyWorldTransform(ctx);
+    game.draw(ctx, getVisibleWorldBounds());
     if (hand.visible) drawCursor(hand);
   });
 }

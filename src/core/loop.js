@@ -1,7 +1,7 @@
 export function startLoop(callback) {
   let last = performance.now();
   function frame(now) {
-    const dt = Math.min((now - last) / 1000, 0.05); 
+    const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     callback(dt);
     requestAnimationFrame(frame);

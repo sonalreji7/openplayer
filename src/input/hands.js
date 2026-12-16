@@ -1,7 +1,8 @@
 import { HandLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import { dist } from "../utils/math.js";
+import { WORLD_W, WORLD_H, videoNormToWorld } from "../core/viewport.js";
 
-// Shared hand data. Games only read this.
+// Shared hand data (in 1280x720 logical world coordinates). Games only read this.
 export const hand = {
   x: 0,
   y: 0,
@@ -15,12 +16,11 @@ const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/
 const MODEL_ASSET_PATH =
   "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
-const PINCH_ON = 0.35;       // ratio below this starts a pinch
-const PINCH_OFF = 0.5;       // ratio above this ends a pinch (hysteresis)
-const LOST_FRAMES = 6;       // frames of no detection before the hand counts as gone
-const EDGE_MARGIN = 20;      // px margin from canvas edges to avoid distorted edge landmarks
-const MIN_HAND_SIZE = 18;    // minimum wrist-to-knuckle pixel size
-const PINCH_CONFIRM = 2;     // consecutive frames needed to engage a pinch
+const PINCH_ON = 0.35;    // ratio below this starts a pinch
+const PINCH_OFF = 0.5;    // ratio above this ends a pinch (hysteresis)
+const LOST_FRAMES = 6;    // frames of no detection before the hand counts as gone
+const EDGE_MARGIN = 16;   // logical px margin from world edges
+const PINCH_CONFIRM = 2;  // consecutive frames needed to engage a pinch
 
 let fileset = null;
 let landmarker = null;
@@ -29,9 +29,9 @@ let fallingBack = false;
 let lostCount = 0;
 let pinchConfirmFrames = 0;
 
-function isFingerExtended(lm, tipIdx, pipIdx, wrist, W, H) {
-  const tipDist = dist(lm[tipIdx].x * W, lm[tipIdx].y * H, wrist.x * W, wrist.y * H);
-  const pipDist = dist(lm[pipIdx].x * W, lm[pipIdx].y * H, wrist.x * W, wrist.y * H);
+function isFingerExtended(lm, tipIdx, pipIdx, wrist, vw, vh) {
+  const tipDist = dist(lm[tipIdx].x * vw, lm[tipIdx].y * vh, wrist.x * vw, wrist.y * vh);
+  const pipDist = dist(lm[pipIdx].x * vw, lm[pipIdx].y * vh, wrist.x * vw, wrist.y * vh);
   return tipDist > pipDist * 1.15;
 }
 
@@ -110,7 +110,7 @@ function isInsideRegion(x, y, region) {
   return x >= region.left && x <= region.right && y >= region.top && y <= region.bottom;
 }
 
-export function updateHand(video, canvas, palmRegion = null) {
+export function updateHand(video, palmRegion = null) {
   if (!landmarker || fallingBack || video.readyState < 2) return;
 
   let result;
@@ -123,8 +123,9 @@ export function updateHand(video, canvas, palmRegion = null) {
     return;
   }
 
-  const W = canvas.width;
-  const H = canvas.height;
+  const vw = video.videoWidth || 640;
+  const vh = video.videoHeight || 480;
+  const minHandSize = Math.max(12, Math.min(vw, vh) * 0.03);
 
   if (result.landmarks.length > 0) {
     lostCount = 0;
@@ -134,19 +135,20 @@ export function updateHand(video, canvas, palmRegion = null) {
     const wrist = lm[0];
     const knuckle = lm[9];
 
-    // Work in pixels so the wide video doesn't skew distances.
-    const handSize = dist(wrist.x * W, wrist.y * H, knuckle.x * W, knuckle.y * H);
-    const gap = dist(thumb.x * W, thumb.y * H, index.x * W, index.y * H);
+    // Measure proportions in camera pixels so screen aspect ratio never skews pinch ratios.
+    const handSize = dist(wrist.x * vw, wrist.y * vh, knuckle.x * vw, knuckle.y * vh);
+    const gap = dist(thumb.x * vw, thumb.y * vh, index.x * vw, index.y * vh);
     const ratio = handSize > 0 ? gap / handSize : 1;
 
-    const hx = (1 - (thumb.x + index.x) / 2) * W; // 1 - x = mirror
-    const hy = ((thumb.y + index.y) / 2) * H;
+    const worldPos = videoNormToWorld((thumb.x + index.x) / 2, (thumb.y + index.y) / 2, video);
+    const hx = worldPos.x;
+    const hy = worldPos.y;
     const inBounds =
       hx >= EDGE_MARGIN &&
-      hx <= W - EDGE_MARGIN &&
+      hx <= WORLD_W - EDGE_MARGIN &&
       hy >= EDGE_MARGIN &&
-      hy <= H - EDGE_MARGIN &&
-      handSize >= MIN_HAND_SIZE;
+      hy <= WORLD_H - EDGE_MARGIN &&
+      handSize >= minHandSize;
 
     hand.x = hx;
     hand.y = hy;
@@ -175,15 +177,15 @@ export function updateHand(video, canvas, palmRegion = null) {
     // Palm detection only activates when the hand is inside the retry box.
     if (isInsideRegion(hx, hy, palmRegion)) {
       const thumbOpen =
-        dist(thumb.x * W, thumb.y * H, lm[5].x * W, lm[5].y * H) > handSize * 0.45;
+        dist(thumb.x * vw, thumb.y * vh, lm[5].x * vw, lm[5].y * vh) > handSize * 0.45;
       hand.openPalm =
         !hand.pinched &&
         ratio > PINCH_OFF &&
         thumbOpen &&
-        isFingerExtended(lm, 8, 6, wrist, W, H) &&
-        isFingerExtended(lm, 12, 10, wrist, W, H) &&
-        isFingerExtended(lm, 16, 14, wrist, W, H) &&
-        isFingerExtended(lm, 20, 18, wrist, W, H);
+        isFingerExtended(lm, 8, 6, wrist, vw, vh) &&
+        isFingerExtended(lm, 12, 10, wrist, vw, vh) &&
+        isFingerExtended(lm, 16, 14, wrist, vw, vh) &&
+        isFingerExtended(lm, 20, 18, wrist, vw, vh);
     } else {
       hand.openPalm = false;
     }
