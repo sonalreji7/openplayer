@@ -398,6 +398,7 @@ body {
 }
 
 .modal-backdrop[hidden],
+#btn-next[hidden],
 #btn-retry-center[hidden],
 #camera-status[hidden] {
   display: none !important;

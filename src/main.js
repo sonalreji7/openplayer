@@ -116,10 +116,15 @@ async function main() {
     sfx.playClick();
     game.restartLevel();
   });
-  nextBtn.addEventListener("click", () => {
-    sfx.playClick();
-    game.nextLevel();
-  });
+  if (import.meta.env.DEV && nextBtn) {
+    nextBtn.hidden = false;
+    nextBtn.addEventListener("click", () => {
+      sfx.playClick();
+      game.nextLevel();
+    });
+  } else {
+    nextBtn?.remove();
+  }
   retryCenterBtn.addEventListener("click", () => {
     sfx.playClick();
     game.startOver();
@@ -146,12 +151,28 @@ async function main() {
     onModalToggle: (open) => game.setPaused(open),
   });
 
+  function getRetryBoxInCanvas() {
+    if (currentState !== "failed" || retryCenterBtn.hidden) return null;
+    const rect = retryCenterBtn.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const tl = clientToCanvas(rect.left, rect.top);
+    const br = clientToCanvas(rect.right, rect.bottom);
+    const pad = 28;
+    return {
+      left: tl.x - pad,
+      right: br.x + pad,
+      top: tl.y - pad,
+      bottom: br.y + pad,
+    };
+  }
+
   game.start(canvas);
 
   startLoop((dt) => {
-    updateHand(video, canvas);
+    const retryBox = getRetryBoxInCanvas();
+    updateHand(video, canvas, retryBox);
     const activeInput = hand.visible ? hand : pointerHand;
-    game.update(dt, activeInput);
+    game.update(dt, activeInput, retryBox);
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     game.draw(ctx);

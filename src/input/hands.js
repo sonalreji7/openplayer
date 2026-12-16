@@ -11,6 +11,10 @@ export const hand = {
   openPalm: false,
 };
 
+const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+const MODEL_ASSET_PATH =
+  "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
 const PINCH_ON = 0.35;       // ratio below this starts a pinch
 const PINCH_OFF = 0.5;       // ratio above this ends a pinch (hysteresis)
 const LOST_FRAMES = 6;       // frames of no detection before the hand counts as gone
@@ -18,7 +22,10 @@ const EDGE_MARGIN = 20;      // px margin from canvas edges to avoid distorted e
 const MIN_HAND_SIZE = 18;    // minimum wrist-to-knuckle pixel size
 const PINCH_CONFIRM = 2;     // consecutive frames needed to engage a pinch
 
+let fileset = null;
 let landmarker = null;
+let activeDelegate = null;
+let fallingBack = false;
 let lostCount = 0;
 let pinchConfirmFrames = 0;
 
@@ -28,25 +35,94 @@ function isFingerExtended(lm, tipIdx, pipIdx, wrist, W, H) {
   return tipDist > pipDist * 1.15;
 }
 
-export async function initHands() {
-  const fileset = await FilesetResolver.forVisionTasks(
-    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-  );
-  landmarker = await HandLandmarker.createFromOptions(fileset, {
+function canUseWebGL() {
+  try {
+    const probe = document.createElement("canvas");
+    const gl =
+      probe.getContext("webgl2", { failIfMajorPerformanceCaveat: true }) ||
+      probe.getContext("webgl", { failIfMajorPerformanceCaveat: true }) ||
+      probe.getContext("webgl2") ||
+      probe.getContext("webgl");
+    return Boolean(gl && !gl.isContextLost());
+  } catch {
+    return false;
+  }
+}
+
+async function createLandmarker(delegate) {
+  if (!fileset) {
+    fileset = await FilesetResolver.forVisionTasks(WASM_ROOT);
+  }
+  const instance = await HandLandmarker.createFromOptions(fileset, {
     baseOptions: {
-      modelAssetPath:
-        "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-      delegate: "GPU",
+      modelAssetPath: MODEL_ASSET_PATH,
+      delegate,
     },
     runningMode: "VIDEO",
     numHands: 1,
   });
+  activeDelegate = delegate;
+  return instance;
 }
 
-export function updateHand(video, canvas) {
-  if (!landmarker || video.readyState < 2) return;
+async function fallbackToCpu(reason) {
+  if (fallingBack || activeDelegate === "CPU") return;
+  fallingBack = true;
+  console.warn("GPU hand tracking unusable, switching to CPU delegate:", reason);
+  try {
+    landmarker?.close?.();
+  } catch {
+    // ignore cleanup errors
+  }
+  landmarker = null;
+  try {
+    landmarker = await createLandmarker("CPU");
+  } catch (err) {
+    console.error("CPU hand tracking fallback failed:", err);
+  } finally {
+    fallingBack = false;
+  }
+}
 
-  const result = landmarker.detectForVideo(video, performance.now());
+export function getActiveDelegate() {
+  return activeDelegate;
+}
+
+export async function initHands() {
+  if (!fileset) {
+    fileset = await FilesetResolver.forVisionTasks(WASM_ROOT);
+  }
+  if (canUseWebGL()) {
+    try {
+      landmarker = await createLandmarker("GPU");
+      return;
+    } catch (err) {
+      console.warn("GPU delegate unavailable, falling back to CPU:", err);
+    }
+  } else {
+    console.warn("WebGL unavailable, initializing hand tracking with CPU delegate.");
+  }
+  landmarker = await createLandmarker("CPU");
+}
+
+function isInsideRegion(x, y, region) {
+  if (!region) return false;
+  return x >= region.left && x <= region.right && y >= region.top && y <= region.bottom;
+}
+
+export function updateHand(video, canvas, palmRegion = null) {
+  if (!landmarker || fallingBack || video.readyState < 2) return;
+
+  let result;
+  try {
+    result = landmarker.detectForVideo(video, performance.now());
+  } catch (err) {
+    if (activeDelegate === "GPU") {
+      fallbackToCpu(err);
+    }
+    return;
+  }
+
   const W = canvas.width;
   const H = canvas.height;
 
@@ -78,7 +154,6 @@ export function updateHand(video, canvas) {
     hand.visible = true;
 
     if (!inBounds) {
-      // Never trigger or hold a pinch when the hand is outside/at the edge of the canvas
       pinchConfirmFrames = 0;
       hand.pinched = false;
       hand.openPalm = false;
@@ -97,15 +172,21 @@ export function updateHand(video, canvas) {
       pinchConfirmFrames = 0;
     }
 
-    const thumbOpen = dist(thumb.x * W, thumb.y * H, lm[5].x * W, lm[5].y * H) > handSize * 0.45;
-    hand.openPalm =
-      !hand.pinched &&
-      ratio > PINCH_OFF &&
-      thumbOpen &&
-      isFingerExtended(lm, 8, 6, wrist, W, H) &&
-      isFingerExtended(lm, 12, 10, wrist, W, H) &&
-      isFingerExtended(lm, 16, 14, wrist, W, H) &&
-      isFingerExtended(lm, 20, 18, wrist, W, H);
+    // Palm detection only activates when the hand is inside the retry box.
+    if (isInsideRegion(hx, hy, palmRegion)) {
+      const thumbOpen =
+        dist(thumb.x * W, thumb.y * H, lm[5].x * W, lm[5].y * H) > handSize * 0.45;
+      hand.openPalm =
+        !hand.pinched &&
+        ratio > PINCH_OFF &&
+        thumbOpen &&
+        isFingerExtended(lm, 8, 6, wrist, W, H) &&
+        isFingerExtended(lm, 12, 10, wrist, W, H) &&
+        isFingerExtended(lm, 16, 14, wrist, W, H) &&
+        isFingerExtended(lm, 20, 18, wrist, W, H);
+    } else {
+      hand.openPalm = false;
+    }
   } else {
     lostCount++;
     pinchConfirmFrames = 0;
